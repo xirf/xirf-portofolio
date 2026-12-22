@@ -55,13 +55,14 @@ const related = [
 					</span>
 					{
 						tool.shareable && (
-							<button id="tool-share" type="button" class="tool-chip hover:bg-#8881 transition-colors disabled:opacity-40" title="Copy a link that restores the current input">
+							<button id="tool-share" type="button" class="tool-chip hover:bg-#8881 transition-colors disabled:opacity-40" title="Copy a link containing the current input. Anyone with the link can read it.">
 								<span class="i-myna-share w-3.5 h-3.5" />
 								Copy share link
 							</button>
 						)
 					}
 				</div>
+				{tool.shareable && <p class="text-xs opacity-70">Share links include your input. Only share them with people you trust.</p>}
 			</header>
 
 			<section data-tool={tool.slug} class="flex flex-col gap-4">
@@ -174,9 +175,5 @@ const related = [
 		const root = document.querySelector<HTMLElement>("[data-tool]");
 		if (!root) return;
 		pushRecent(root.dataset.tool!);
-		document.getElementById("tool-share")?.addEventListener("click", () => {
-			if (!location.hash.startsWith("#s=")) return toast("Change something first, then share");
-			copyText(location.href, "Share link copied");
-		});
 	});
 </script>

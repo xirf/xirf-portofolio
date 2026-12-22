@@ -129,28 +129,57 @@ export async function decodeState<T>(s: string): Promise<T | null> {
 	}
 }
 
+/** Build a share URL without changing the current page's address. */
+export async function buildShareUrl(href: string, state: unknown): Promise<string | null> {
+	const encoded = await encodeState(state);
+	if (encoded.length > MAX_HASH) return null;
+	const url = new URL(href);
+	url.hash = "s=" + encoded;
+	return url.href;
+}
+
 /**
- * Keeps a tool's state in `#s=...` so the current URL can be shared.
- * Calls `apply` once with the decoded state (if any) and returns `save`,
- * which should be called whenever the state changes.
+ * Restores incoming share links, but only encodes current state on an explicit
+ * Copy share link click. Ordinary edits never put input in the address bar.
+ * `save` marks the current inputs as shareable, without persisting them.
  */
 export function hashState<T>(read: () => T, apply: (s: Partial<T>) => void) {
+	const button = document.getElementById("tool-share");
+	const href = location.href;
 	const match = location.hash.match(/^#s=(.+)$/);
+	let changed = false;
+
 	const ready = match
 		? decodeState<T>(match[1]).then((s) => {
-				if (s) apply(s);
+				if (!s || !button?.isConnected || location.href !== href) return;
+				// Don't overwrite edits made while decoding the link.
+				if (!changed) apply(s);
+				changed = true;
+				const url = new URL(href);
+				url.hash = "";
+				// Preserve Astro's router state and remove the imported payload.
+				history.replaceState(history.state, "", url);
 			})
 		: Promise.resolve();
 
-	const save = debounce(async () => {
-		const encoded = await encodeState(read());
-		const url = new URL(location.href);
-		url.hash = encoded.length > MAX_HASH ? "" : "s=" + encoded;
-		// Keep Astro's router state so back/forward keep working.
-		history.replaceState(history.state, "", url);
-		const btn = document.getElementById("tool-share");
-		if (btn) btn.toggleAttribute("disabled", encoded.length > MAX_HASH);
-	}, 300);
+	const save = () => {
+		changed = true;
+	};
+
+	button?.addEventListener("click", async () => {
+		await ready;
+		if (!button.isConnected) return;
+		if (!changed) return toast("Change something first, then share");
+		const currentHref = location.href;
+		try {
+			const url = await buildShareUrl(currentHref, read());
+			if (!button.isConnected || location.href !== currentHref) return;
+			if (!url) return toast("Input is too large to share as a link");
+			await copyText(url, "Share link copied (includes your input)");
+		} catch {
+			if (button.isConnected) toast("Could not create share link");
+		}
+	});
 
 	return { ready, save };
 }
